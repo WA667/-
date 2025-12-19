@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>测试文章API</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-100 p-8">
+  <div class="max-w-4xl mx-auto">
+    <h1 class="text-2xl font-bold mb-6">测试文章API</h1>
+    
+    <div class="bg-white rounded-lg shadow p-6 mb-6">
+      <h2 class="text-lg font-semibold mb-4">获取文章列表</h2>
+      <button onclick="fetchArticles()" class="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600">
+        获取文章
+      </button>
+      <div id="articles" class="mt-4"></div>
+    </div>
+
+    <div class="bg-white rounded-lg shadow p-6">
+      <h2 class="text-lg font-semibold mb-4">创建测试文章（需要管理员登录）</h2>
+      <button onclick="createTestArticle()" class="px-4 py-2 bg-green-500 text-white rounded hover:bg-green-600">
+        创建测试文章
+      </button>
+      <div id="createResult" class="mt-4"></div>
+    </div>
+  </div>
+
+  <script>
+    const API_BASE = window.location.origin + '/api';
+
+    async function fetchArticles() {
+      const container = document.getElementById('articles');
+      container.innerHTML = '<p class="text-gray-500">加载中...</p>';
+
+      try {
+        const res = await fetch(`${API_BASE}/articles?limit=10`);
+        const data = await res.json();
+
+        if (data.code === 200) {
+          const articles = data.data.articles;
+          if (articles.length === 0) {
+            container.innerHTML = '<p class="text-gray-500">暂无文章</p>';
+          } else {
+            container.innerHTML = articles.map(a => `
+              <div class="border-b py-3">
+                <h3 class="font-semibold">${a.title}</h3>
+                <p class="text-sm text-gray-600">${a.summary || '无摘要'}</p>
+                <p class="text-xs text-gray-400 mt-1">
+                  分类: ${a.category || '未分类'} | 
+                  浏览: ${a.view_count || 0} | 
+                  发布: ${a.published_at ? new Date(a.published_at).toLocaleDateString() : '未发布'}
+                </p>
+              </div>
+            `).join('');
+          }
+        } else {
+          container.innerHTML = `<p class="text-red-500">加载失败: ${data.message}</p>`;
+        }
+      } catch (error) {
+        container.innerHTML = `<p class="text-red-500">网络错误: ${error.message}</p>`;
+      }
+    }
+
+    async function createTestArticle() {
+      const container = document.getElementById('createResult');
+      const token = localStorage.getItem('adminToken');
+
+      if (!token) {
+        container.innerHTML = '<p class="text-red-500">请先登录管理员账号</p>';
+        return;
+      }
+
+      container.innerHTML = '<p class="text-gray-500">创建中...</p>';
+
+      try {
+        const res = await fetch(`${API_BASE}/admin/articles`, {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            title: '测试文章 - ' + new Date().toLocaleString(),
+            summary: '这是一篇测试文章的摘要',
+            content: '<p>这是测试文章的内容。</p><p>包含多个段落。</p>',
+            category: '健康知识',
+            author: '测试作者',
+            is_published: 1
+          })
+        });
+        const data = await res.json();
+
+        if (data.code === 200) {
+          container.innerHTML = `<p class="text-green-500">创建成功！文章ID: ${data.data.id}</p>`;
+          // 刷新文章列表
+          fetchArticles();
+        } else {
+          container.innerHTML = `<p class="text-red-500">创建失败: ${data.message}</p>`;
+        }
+      } catch (error) {
+        container.innerHTML = `<p class="text-red-500">网络错误: ${error.message}</p>`;
+      }
+    }
+
+    // 页面加载时自动获取文章
+    fetchArticles();
+  </script>
+</body>
+</html>

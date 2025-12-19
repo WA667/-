@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>文章管理 - 医疗健康管理系统</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: { extend: { colors: { primary: '#4F46E5', secondary: '#818CF8', accent: '#3730A3' } } }
+    }
+  </script>
+  <style>
+    .modal { display: none; }
+    .modal.active { display: flex; }
+  </style>
+</head>
+<body class="bg-gray-100 min-h-screen">
+  <!-- 顶部导航 -->
+  <nav class="bg-white shadow-sm fixed top-0 left-0 right-0 z-50">
+    <div class="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between">
+      <div class="flex items-center space-x-3">
+        <div class="w-10 h-10 bg-primary rounded-lg flex items-center justify-center">
+          <i class="fa fa-cog text-white text-lg"></i>
+        </div>
+        <span class="font-bold text-lg text-gray-800">医疗健康管理系统</span>
+      </div>
+      <div class="flex items-center space-x-4">
+        <span class="text-gray-600" id="adminName">管理员</span>
+        <button onclick="logout()" class="text-gray-500 hover:text-red-500"><i class="fa fa-sign-out text-xl"></i></button>
+      </div>
+    </div>
+  </nav>
+
+  <div class="flex pt-16">
+    <!-- 侧边栏 -->
+    <aside class="w-64 bg-white shadow-sm min-h-screen fixed left-0 top-16">
+      <nav class="p-4 space-y-2">
+        <a href="index.html" class="flex items-center space-x-3 px-4 py-3 rounded-lg text-gray-600 hover:bg-gray-100">
+          <i class="fa fa-dashboard"></i><span>控制台</span>
+        </a>
+        <a href="articles.html" class="flex items-center space-x-3 px-4 py-3 rounded-lg bg-primary text-white">
+          <i class="fa fa-file-text-o"></i><span>文章管理</span>
+        </a>
+        <a href="videos.html" class="flex items-center space-x-3 px-4 py-3 rounded-lg text-gray-600 hover:bg-gray-100">
+          <i class="fa fa-video-camera"></i><span>视频管理</span>
+        </a>
+        <a href="users.html" class="flex items-center space-x-3 px-4 py-3 rounded-lg text-gray-600 hover:bg-gray-100">
+          <i class="fa fa-users"></i><span>用户管理</span>
+        </a>
+        <a href="stats.html" class="flex items-center space-x-3 px-4 py-3 rounded-lg text-gray-600 hover:bg-gray-100">
+          <i class="fa fa-bar-chart"></i><span>数据统计</span>
+        </a>
+        <a href="settings.html" class="flex items-center space-x-3 px-4 py-3 rounded-lg text-gray-600 hover:bg-gray-100">
+          <i class="fa fa-cogs"></i><span>系统设置</span>
+        </a>
+      </nav>
+    </aside>
+
+    <!-- 主内容 -->
+    <main class="flex-1 ml-64 p-6">
+      <div class="flex items-center justify-between mb-6">
+        <h1 class="text-2xl font-bold text-gray-800">文章管理</h1>
+        <button onclick="openModal()" class="px-4 py-2 bg-primary text-white rounded-lg hover:bg-accent transition-colors">
+          <i class="fa fa-plus mr-2"></i>发布文章
+        </button>
+      </div>
+
+      <!-- 筛选 -->
+      <div class="bg-white rounded-xl shadow-sm p-4 mb-6">
+        <div class="flex flex-wrap gap-4">
+          <select id="filterCategory" class="px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary">
+            <option value="">全部分类</option>
+            <option value="健康知识">健康知识</option>
+            <option value="疾病预防">疾病预防</option>
+            <option value="用药指南">用药指南</option>
+            <option value="养生保健">养生保健</option>
+            <option value="心理健康">心理健康</option>
+          </select>
+          <select id="filterStatus" class="px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary">
+            <option value="">全部状态</option>
+            <option value="true">已发布</option>
+            <option value="false">草稿</option>
+          </select>
+          <button onclick="loadArticles()" class="px-4 py-2 bg-gray-100 rounded-lg hover:bg-gray-200">
+            <i class="fa fa-search mr-1"></i>筛选
+          </button>
+        </div>
+      </div>
+
+      <!-- 文章列表 -->
+      <div class="bg-white rounded-xl shadow-sm overflow-hidden">
+        <table class="w-full">
+          <thead class="bg-gray-50">
+            <tr class="text-left text-gray-600 text-sm">
+              <th class="px-6 py-4 font-medium">标题</th>
+              <th class="px-6 py-4 font-medium">分类</th>
+              <th class="px-6 py-4 font-medium">作者</th>
+              <th class="px-6 py-4 font-medium">状态</th>
+              <th class="px-6 py-4 font-medium">浏览</th>
+              <th class="px-6 py-4 font-medium">时间</th>
+              <th class="px-6 py-4 font-medium">操作</th>
+            </tr>
+          </thead>
+          <tbody id="articleList">
+            <tr><td colspan="7" class="px-6 py-8 text-center text-gray-400">加载中...</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- 分页 -->
+      <div class="flex justify-center mt-6" id="pagination"></div>
+    </main>
+  </div>
+
+  <!-- 文章编辑弹窗 -->
+  <div id="articleModal" class="modal fixed inset-0 bg-black bg-opacity-50 items-center justify-center z-50">
+    <div class="bg-white rounded-xl w-full max-w-3xl max-h-[90vh] overflow-y-auto m-4">
+      <div class="sticky top-0 bg-white px-6 py-4 border-b flex items-center justify-between">
+        <h2 class="text-xl font-bold" id="modalTitle">发布文章</h2>
+        <button onclick="closeModal()" class="text-gray-400 hover:text-gray-600"><i class="fa fa-times text-xl"></i></button>
+      </div>
+      <form id="articleForm" class="p-6 space-y-4">
+        <input type="hidden" id="articleId">
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">标题 *</label>
+          <input type="text" id="title" required class="w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary">
+        </div>
+        <div class="grid grid-cols-2 gap-4">
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">分类</label>
+            <select id="category" class="w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary">
+              <option value="">选择分类</option>
+              <option value="健康知识">健康知识</option>
+              <option value="疾病预防">疾病预防</option>
+              <option value="用药指南">用药指南</option>
+              <option value="养生保健">养生保健</option>
+              <option value="心理健康">心理健康</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">作者</label>
+            <input type="text" id="author" class="w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary">
+          </div>
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">封面图片URL</label>
+          <input type="text" id="cover_image" placeholder="https://..." class="w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary">
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">摘要</label>
+          <textarea id="summary" rows="2" class="w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"></textarea>
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">内容 *</label>
+          <div class="mb-2 flex items-center justify-between">
+            <div>
+              <label class="px-4 py-2 bg-gray-100 text-gray-700 rounded-lg cursor-pointer hover:bg-gray-200 inline-flex items-center">
+                <i class="fa fa-file-word-o mr-2"></i>
+                <span>上传Word文档</span>
+                <input type="file" id="wordFile" accept=".doc,.docx" class="hidden" onchange="handleWordUpload(event)">
+              </label>
+              <span class="ml-2 text-sm text-gray-500">支持 .doc 和 .docx 格式</span>
+            </div>
+            <span class="text-sm text-gray-500" id="contentLength">0 字符</span>
+          </div>
+          <textarea id="content" rows="15" required class="w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary" oninput="updateContentLength()"></textarea>
+          <p class="text-xs text-gray-500 mt-1">支持HTML格式，最大4GB文本</p>
+        </div>
+        <div class="flex items-center">
+          <input type="checkbox" id="is_published" class="w-4 h-4 text-primary rounded">
+          <label for="is_published" class="ml-2 text-sm text-gray-700">立即发布</label>
+        </div>
+        <div class="flex justify-end space-x-3 pt-4">
+          <button type="button" onclick="closeModal()" class="px-4 py-2 border rounded-lg hover:bg-gray-50">取消</button>
+          <button type="submit" class="px-4 py-2 bg-primary text-white rounded-lg hover:bg-accent">保存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="fixed top-4 left-1/2 -translate-x-1/2 bg-gray-800 text-white px-4 py-2 rounded-lg opacity-0 transition-opacity z-50"></div>
+
+  <script>
+    const API_BASE = window.location.origin + '/api';
+    const token = localStorage.getItem('adminToken');
+    const adminInfo = JSON.parse(localStorage.getItem('adminInfo') || '{}');
+    let currentPage = 1;
+
+    if (!token) window.location.href = 'login.html';
+    document.getElementById('adminName').textContent = adminInfo.name || '管理员';
+
+    function logout() {
+      localStorage.removeItem('adminToken');
+      localStorage.removeItem('adminInfo');
+      window.location.href = 'login.html';
+    }
+
+    function showToast(msg, duration = 2000) {
+      const toast = document.getElementById('toast');
+      toast.textContent = msg;
+      toast.classList.remove('opacity-0');
+      toast.classList.add('opacity-100');
+      setTimeout(() => { toast.classList.remove('opacity-100'); toast.classList.add('opacity-0'); }, duration);
+    }
+
+    async function fetchWithAuth(url, options = {}) {
+      const res = await fetch(url, {
+        ...options,
+        headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json', ...options.headers }
+      });
+      if (res.status === 401) { logout(); return null; }
+      return res.json();
+    }
+
+    async function loadArticles(page = 1) {
+      currentPage = page;
+      const category = document.getElementById('filterCategory').value;
+      const status = document.getElementById('filterStatus').value;
+      
+      let url = `${API_BASE}/admin/articles?page=${page}&limit=10`;
+      if (category) url += `&category=${encodeURIComponent(category)}`;
+      if (status) url += `&is_published=${status}`;
+
+      const data = await fetchWithAuth(url);
+      if (!data || data.code !== 200) return;
+
+      const tbody = document.getElementById('articleList');
+      const articles = data.data.articles;
+
+      if (articles.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="7" class="px-6 py-8 text-center text-gray-400">暂无文章</td></tr>';
+      } else {
+        tbody.innerHTML = articles.map(a => `
+          <tr class="border-b hover:bg-gray-50">
+            <td class="px-6 py-4">
+              <div class="max-w-xs truncate font-medium">${a.title}</div>
+            </td>
+            <td class="px-6 py-4"><span class="px-2 py-1 bg-gray-100 rounded text-xs">${a.category || '未分类'}</span></td>
+            <td class="px-6 py-4 text-gray-600">${a.author || '-'}</td>
+            <td class="px-6 py-4">
+              <span class="px-2 py-1 rounded text-xs ${a.is_published ? 'bg-green-100 text-green-600' : 'bg-yellow-100 text-yellow-600'}">
+                ${a.is_published ? '已发布' : '草稿'}
+              </span>
+            </td>
+            <td class="px-6 py-4 text-gray-600">${a.view_count || 0}</td>
+            <td class="px-6 py-4 text-gray-500 text-sm">${a.created_at ? new Date(a.created_at).toLocaleDateString() : '-'}</td>
+            <td class="px-6 py-4">
+              <div class="flex space-x-2">
+                <button onclick="editArticle(${a.id})" class="text-primary hover:text-accent"><i class="fa fa-edit"></i></button>
+                <button onclick="togglePublish(${a.id}, ${a.is_published})" class="text-gray-500 hover:text-gray-700">
+                  <i class="fa fa-${a.is_published ? 'eye-slash' : 'eye'}"></i>
+                </button>
+                <button onclick="deleteArticle(${a.id})" class="text-red-500 hover:text-red-700"><i class="fa fa-trash"></i></button>
+              </div>
+            </td>
+          </tr>
+        `).join('');
+      }
+
+      // 分页
+      const { pagination } = data.data;
+      const totalPages = Math.ceil(pagination.total / pagination.limit);
+      let paginationHtml = '';
+      for (let i = 1; i <= totalPages; i++) {
+        paginationHtml += `<button onclick="loadArticles(${i})" class="px-3 py-1 mx-1 rounded ${i === page ? 'bg-primary text-white' : 'bg-white hover:bg-gray-100'}">${i}</button>`;
+      }
+      document.getElementById('pagination').innerHTML = paginationHtml;
+    }
+
+    function openModal(article = null) {
+      document.getElementById('articleModal').classList.add('active');
+      document.getElementById('articleForm').reset();
+      document.getElementById('articleId').value = '';
+      document.getElementById('modalTitle').textContent = '发布文章';
+
+      if (article) {
+        document.getElementById('modalTitle').textContent = '编辑文章';
+        document.getElementById('articleId').value = article.id;
+        document.getElementById('title').value = article.title || '';
+        document.getElementById('category').value = article.category || '';
+        document.getElementById('author').value = article.author || '';
+        document.getElementById('cover_image').value = article.cover_image || '';
+        document.getElementById('summary').value = article.summary || '';
+        document.getElementById('content').value = article.content || '';
+        document.getElementById('is_published').checked = article.is_published;
+      }
+    }
+
+    function closeModal() {
+      document.getElementById('articleModal').classList.remove('active');
+    }
+
+    async function editArticle(id) {
+      const data = await fetchWithAuth(`${API_BASE}/admin/articles/${id}`);
+      if (data && data.code === 200) {
+        openModal(data.data);
+      }
+    }
+
+    async function togglePublish(id, currentStatus) {
+      const data = await fetchWithAuth(`${API_BASE}/admin/articles/${id}/publish`, {
+        method: 'PUT',
+        body: JSON.stringify({ is_published: !currentStatus })
+      });
+      if (data && data.code === 200) {
+        showToast(data.message);
+        loadArticles(currentPage);
+      }
+    }
+
+    async function deleteArticle(id) {
+      if (!confirm('确定要删除这篇文章吗？')) return;
+      const data = await fetchWithAuth(`${API_BASE}/admin/articles/${id}`, { method: 'DELETE' });
+      if (data && data.code === 200) {
+        showToast('删除成功');
+        loadArticles(currentPage);
+      }
+    }
+
+    document.getElementById('articleForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const id = document.getElementById('articleId').value;
+      const payload = {
+        title: document.getElementById('title').value,
+        category: document.getElementById('category').value,
+        author: document.getElementById('author').value,
+        cover_image: document.getElementById('cover_image').value,
+        summary: document.getElementById('summary').value,
+        content: document.getElementById('content').value,
+        is_published: document.getElementById('is_published').checked ? 1 : 0
+      };
+
+      const url = id ? `${API_BASE}/admin/articles/${id}` : `${API_BASE}/admin/articles`;
+      const method = id ? 'PUT' : 'POST';
+
+      const data = await fetchWithAuth(url, { method, body: JSON.stringify(payload) });
+      if (data && data.code === 200) {
+        showToast(id ? '更新成功' : '创建成功');
+        closeModal();
+        loadArticles(currentPage);
+      } else {
+        showToast(data?.message || '操作失败');
+      }
+    });
+
+    // 检查URL参数
+    if (new URLSearchParams(window.location.search).get('action') === 'new') {
+      openModal();
+    }
+
+    // Word文档上传处理
+    async function handleWordUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      showToast('正在解析Word文档...');
+
+      const formData = new FormData();
+      formData.append('wordFile', file);
+
+      try {
+        const res = await fetch(`${API_BASE}/admin/articles/upload-word`, {
+          method: 'POST',
+          headers: { 'Authorization': `Bearer ${token}` },
+          body: formData
+        });
+        const data = await res.json();
+
+        if (data && data.code === 200) {
+          // 将解析的内容填充到表单
+          if (data.data.title) document.getElementById('title').value = data.data.title;
+          if (data.data.content) document.getElementById('content').value = data.data.content;
+          if (data.data.summary) document.getElementById('summary').value = data.data.summary;
+          
+          showToast('Word文档解析成功');
+        } else {
+          showToast(data?.message || 'Word文档解析失败');
+        }
+      } catch (error) {
+        console.error('上传失败:', error);
+        showToast('上传失败，请重试');
+      }
+
+      // 清空文件输入
+      event.target.value = '';
+    }
+
+    loadArticles();
+  </script>
+</body>
+</html>

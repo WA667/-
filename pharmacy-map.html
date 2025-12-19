@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>附近药店 - 医疗健康助手</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+    <script type="text/javascript">
+        window._AMapSecurityConfig = {
+            securityJsCode: '8b978fe4ad0ded2b65ad21c12cede722'
+        };
+    </script>
+    <script type="text/javascript" src="https://webapi.amap.com/loader.js"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#1E88E5',
+                        secondary: '#64B5F6',
+                        accent: '#0D47A1'
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        #mapContainer { width: 100%; height: 45vh; min-height: 280px; }
+        .pharmacy-list { max-height: 35vh; overflow-y: auto; }
+    </style>
+</head>
+<body class="bg-gray-50">
+    <!-- 顶部导航 -->
+    <header class="bg-white shadow-sm p-4 flex items-center">
+        <button onclick="history.back()" class="mr-3 text-gray-600">
+            <i class="fa fa-arrow-left text-xl"></i>
+        </button>
+        <h1 class="text-xl font-bold text-primary">附近药店</h1>
+    </header>
+
+    <!-- 搜索框 -->
+    <div class="bg-white p-3 border-b">
+        <div class="flex space-x-2">
+            <input type="text" id="searchInput" placeholder="输入城市或地址搜索药店" 
+                class="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary">
+            <button onclick="searchByKeyword()" class="px-4 py-2 bg-primary text-white rounded-lg">
+                <i class="fa fa-search"></i>
+            </button>
+        </div>
+    </div>
+
+    <!-- 地图容器 -->
+    <div class="relative">
+        <div id="mapLoading" class="absolute inset-0 flex items-center justify-center bg-white z-20">
+            <div class="text-center">
+                <i class="fa fa-spinner fa-spin text-3xl text-primary mb-2"></i>
+                <p class="text-gray-600">正在加载地图...</p>
+            </div>
+        </div>
+        <div id="mapContainer"></div>
+    </div>
+
+    <!-- 药店列表 -->
+    <div class="bg-white p-4">
+        <div class="flex justify-between items-center mb-3">
+            <h2 class="font-bold text-gray-800">附近药店</h2>
+            <div class="flex items-center space-x-3">
+                <span id="pharmacyCount" class="text-sm text-gray-500">0 家药店</span>
+                <button onclick="searchPharmacies()" class="text-primary text-sm">
+                    <i class="fa fa-refresh"></i> 刷新
+                </button>
+            </div>
+        </div>
+        <div id="pharmacyList" class="pharmacy-list space-y-3">
+            <div class="text-center py-8 text-gray-500">
+                <i class="fa fa-spinner fa-spin text-2xl mb-2"></i>
+                <p>正在搜索附近药店...</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- 底部导航 -->
+    <footer class="fixed bottom-0 left-0 right-0 bg-white shadow-lg p-3 flex justify-around z-10">
+        <a href="index.html" class="flex flex-col items-center text-gray-500">
+            <i class="fa fa-home text-xl"></i>
+            <span class="text-xs mt-1">首页</span>
+        </a>
+        <a href="record.html" class="flex flex-col items-center text-gray-500">
+            <i class="fa fa-file-text text-xl"></i>
+            <span class="text-xs mt-1">记录</span>
+        </a>
+        <a href="profile.html" class="flex flex-col items-center text-gray-500">
+            <i class="fa fa-user text-xl"></i>
+            <span class="text-xs mt-1">我的</span>
+        </a>
+    </footer>
+
+    <script>
+        let map = null;
+        let userLocation = null;
+        let markers = [];
+        let placeSearch = null;
+
+        // 加载高德地图
+        AMapLoader.load({
+            key: 'e2069701097323600495381205600431',
+            version: '2.0',
+            plugins: ['AMap.Scale', 'AMap.PlaceSearch', 'AMap.Geocoder']
+        }).then(AMap => {
+            window.AMap = AMap;
+            initMap();
+        }).catch(e => {
+            console.error('地图加载失败:', e);
+            document.getElementById('mapLoading').innerHTML = `
+                <div class="text-center">
+                    <i class="fa fa-exclamation-circle text-3xl text-red-500 mb-2"></i>
+                    <p class="text-gray-600">地图加载失败</p>
+                    <button onclick="location.reload()" class="mt-2 px-4 py-2 bg-primary text-white rounded">重试</button>
+                </div>
+            `;
+        });
+
+        function initMap() {
+            map = new AMap.Map('mapContainer', {
+                zoom: 14,
+                resizeEnable: true,
+                center: [116.397428, 39.90923] // 默认北京
+            });
+
+            // 初始化搜索服务
+            placeSearch = new AMap.PlaceSearch({
+                pageSize: 30,
+                extensions: 'all'
+            });
+
+            // 获取用户位置
+            if (navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition(
+                    pos => {
+                        userLocation = { lng: pos.coords.longitude, lat: pos.coords.latitude };
+                        console.log('定位成功:', userLocation);
+                        map.setCenter([userLocation.lng, userLocation.lat]);
+                        addUserMarker();
+                        searchPharmacies();
+                    },
+                    err => {
+                        console.error('定位失败:', err);
+                        document.getElementById('mapLoading').classList.add('hidden');
+                        // 使用默认位置（北京）搜索
+                        userLocation = { lng: 116.397428, lat: 39.90923 };
+                        addUserMarker();
+                        searchPharmacies();
+                        showToast('定位失败，显示默认位置');
+                    },
+                    { enableHighAccuracy: true, timeout: 10000 }
+                );
+            } else {
+                document.getElementById('mapLoading').classList.add('hidden');
+                userLocation = { lng: 116.397428, lat: 39.90923 };
+                searchPharmacies();
+            }
+        }
+
+        function addUserMarker() {
+            new AMap.Marker({
+                position: [userLocation.lng, userLocation.lat],
+                title: '当前位置',
+                icon: new AMap.Icon({
+                    size: new AMap.Size(25, 34),
+                    image: 'https://webapi.amap.com/theme/v1.3/markers/n/mark_b.png'
+                })
+            }).setMap(map);
+        }
+
+        function searchPharmacies() {
+            if (!userLocation) {
+                document.getElementById('mapLoading').classList.add('hidden');
+                showNoResult();
+                return;
+            }
+            
+            document.getElementById('pharmacyList').innerHTML = `
+                <div class="text-center py-8 text-gray-500">
+                    <i class="fa fa-spinner fa-spin text-2xl mb-2"></i>
+                    <p>正在搜索附近药店...</p>
+                </div>
+            `;
+
+            console.log('搜索位置:', userLocation);
+
+            // 设置超时处理
+            const timeout = setTimeout(() => {
+                document.getElementById('mapLoading').classList.add('hidden');
+                showNoResult();
+                showToast('搜索超时，请手动输入城市搜索');
+            }, 8000);
+
+            placeSearch.searchNearBy('药店', [userLocation.lng, userLocation.lat], 5000, (status, result) => {
+                clearTimeout(timeout);
+                document.getElementById('mapLoading').classList.add('hidden');
+                console.log('搜索结果:', status, result);
+                
+                if (status === 'complete' && result.poiList && result.poiList.pois.length > 0) {
+                    handleSearchResult(result.poiList.pois);
+                } else if (status === 'no_data') {
+                    showNoResult();
+                } else {
+                    // 尝试更大范围搜索
+                    placeSearch.searchNearBy('药房', [userLocation.lng, userLocation.lat], 10000, (status2, result2) => {
+                        if (status2 === 'complete' && result2.poiList && result2.poiList.pois.length > 0) {
+                            handleSearchResult(result2.poiList.pois);
+                        } else {
+                            showNoResult();
+                        }
+                    });
+                }
+            });
+        }
+
+        // 按关键词搜索
+        function searchByKeyword() {
+            const keyword = document.getElementById('searchInput').value.trim();
+            if (!keyword) {
+                showToast('请输入搜索内容');
+                return;
+            }
+
+            document.getElementById('pharmacyList').innerHTML = `
+                <div class="text-center py-8 text-gray-500">
+                    <i class="fa fa-spinner fa-spin text-2xl mb-2"></i>
+                    <p>正在搜索...</p>
+                </div>
+            `;
+
+            // 直接搜索关键词
+            const searchKeyword = keyword.includes('药') ? keyword : keyword + '药店';
+            console.log('搜索关键词:', searchKeyword);
+            
+            placeSearch.search(searchKeyword, (status, result) => {
+                console.log('搜索状态:', status, result);
+                if (status === 'complete' && result.poiList && result.poiList.pois.length > 0) {
+                    const pois = result.poiList.pois;
+                    handleSearchResult(pois);
+                    // 移动地图到第一个结果
+                    if (pois[0].location) {
+                        map.setCenter([pois[0].location.lng, pois[0].location.lat]);
+                        map.setZoom(14);
+                    }
+                } else {
+                    showNoResult();
+                }
+            });
+        }
+
+        // 回车搜索
+        document.getElementById('searchInput').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                searchByKeyword();
+            }
+        });
+        
+        function handleSearchResult(pharmacies) {
+            document.getElementById('pharmacyCount').textContent = `${pharmacies.length} 家药店`;
+            
+            // 清除旧的药店标记
+            markers.forEach(m => m.setMap(null));
+            markers = [];
+            
+            // 添加药店标记
+            pharmacies.forEach((pharmacy) => {
+                if (!pharmacy.location) return;
+                const marker = new AMap.Marker({
+                    position: [pharmacy.location.lng, pharmacy.location.lat],
+                    title: pharmacy.name,
+                    icon: new AMap.Icon({
+                        size: new AMap.Size(25, 34),
+                        image: 'https://webapi.amap.com/theme/v1.3/markers/n/mark_r.png'
+                    })
+                });
+                marker.setMap(map);
+                markers.push(marker);
+                
+                marker.on('click', () => showPharmacyDetail(pharmacy));
+            });
+            
+            // 渲染列表
+            renderPharmacyList(pharmacies);
+        }
+        
+        function showNoResult() {
+            document.getElementById('pharmacyCount').textContent = '0 家药店';
+            document.getElementById('pharmacyList').innerHTML = `
+                <div class="text-center py-8 text-gray-500">
+                    <i class="fa fa-frown-o text-2xl mb-2"></i>
+                    <p>没有找到药店</p>
+                    <p class="text-sm mt-2">试试在搜索框输入城市名称</p>
+                    <p class="text-sm">例如：北京、上海、广州</p>
+                </div>
+            `;
+        }
+
+        function renderPharmacyList(pharmacies) {
+            const list = document.getElementById('pharmacyList');
+            list.innerHTML = pharmacies.map(p => {
+                const distance = p.distance ? (p.distance/1000).toFixed(1) + 'km' : '';
+                return `
+                <div class="p-3 bg-gray-50 rounded-lg cursor-pointer hover:bg-gray-100" onclick="focusPharmacy(${p.location.lng}, ${p.location.lat})">
+                    <div class="flex justify-between items-start">
+                        <div class="flex-1">
+                            <h3 class="font-medium text-gray-800">${p.name}</h3>
+                            <p class="text-sm text-gray-500 mt-1"><i class="fa fa-map-marker mr-1"></i>${p.address || '暂无地址'}</p>
+                            ${p.tel ? `<p class="text-sm text-gray-500"><i class="fa fa-phone mr-1"></i>${p.tel}</p>` : ''}
+                        </div>
+                        <div class="text-right ml-3">
+                            ${distance ? `<span class="text-primary font-medium">${distance}</span>` : ''}
+                            ${p.tel ? `<button onclick="event.stopPropagation();callPhone('${p.tel}')" class="block mt-1 text-xs text-green-600"><i class="fa fa-phone"></i> 拨打</button>` : ''}
+                        </div>
+                    </div>
+                </div>
+            `}).join('');
+        }
+
+        function focusPharmacy(lng, lat) {
+            map.setCenter([lng, lat]);
+            map.setZoom(17);
+        }
+
+        function showPharmacyDetail(pharmacy) {
+            const infoWindow = new AMap.InfoWindow({
+                content: `
+                    <div style="padding:10px;max-width:250px;">
+                        <h3 style="font-weight:bold;margin-bottom:5px;">${pharmacy.name}</h3>
+                        <p style="font-size:12px;color:#666;">${pharmacy.address || ''}</p>
+                        ${pharmacy.tel ? `<p style="font-size:12px;color:#666;">电话: ${pharmacy.tel}</p>` : ''}
+                        <div style="margin-top:10px;">
+                            <a href="https://uri.amap.com/navigation?to=${pharmacy.location.lng},${pharmacy.location.lat},${encodeURIComponent(pharmacy.name)}" target="_blank" style="color:#1E88E5;font-size:12px;">导航前往</a>
+                        </div>
+                    </div>
+                `,
+                offset: new AMap.Pixel(0, -30)
+            });
+            infoWindow.open(map, [pharmacy.location.lng, pharmacy.location.lat]);
+        }
+
+        function callPhone(tel) {
+            window.location.href = 'tel:' + tel.split(';')[0];
+        }
+
+        function showToast(msg) {
+            const toast = document.createElement('div');
+            toast.className = 'fixed top-20 left-1/2 transform -translate-x-1/2 bg-gray-800 text-white px-4 py-2 rounded-lg z-50';
+            toast.textContent = msg;
+            document.body.appendChild(toast);
+            setTimeout(() => toast.remove(), 2000);
+        }
+    </script>
+</body>
+</html>
